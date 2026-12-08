@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Theo Avif — View</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root { --black: #111; --gray: #888; --white: #fff; }
+  html, body { height: 100%; overflow: hidden; background: var(--black); }
+  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; touch-action: pan-y; }
+
+  /* TOP BAR */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 1.25rem; height: 48px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, transparent 100%);
+  }
+  .topbar a { text-decoration: none; color: rgba(255,255,255,0.7); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+  .topbar a:hover { color: #fff; }
+  .counter { font-size: 11px; letter-spacing: 0.08em; color: rgba(255,255,255,0.4); }
+
+  /* CARDS CONTAINER */
+  #viewer {
+    width: 100%; height: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* CARD */
+  .card {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    will-change: transform;
+    transition: none;
+    cursor: grab;
+    user-select: none;
+  }
+  .card.animating { transition: transform 0.35s cubic-bezier(0.4,0,0.2,1); }
+
+  .card-img {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+  }
+  .card-img img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+
+  .card-info {
+    flex-shrink: 0;
+    padding: 1rem 1.25rem 1.5rem;
+    background: var(--black);
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  }
+  .card-text {}
+  .card-title {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1rem; font-weight: 300;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: #fff;
+  }
+  .card-series {
+    font-size: 11px; color: rgba(255,255,255,0.4);
+    letter-spacing: 0.06em; margin-top: 3px;
+  }
+  .sold-badge {
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: #e00; margin-top: 4px;
+  }
+
+  .inquire-btn {
+    flex-shrink: 0;
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: #fff; border: 1px solid rgba(255,255,255,0.3);
+    padding: 8px 14px; text-decoration: none;
+    transition: all 0.2s; white-space: nowrap;
+  }
+  .inquire-btn:hover { background: #fff; color: #000; }
+
+  /* SWIPE HINT */
+  #hint {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+    font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(255,255,255,0.3);
+    pointer-events: none;
+    animation: fade-hint 2s ease 1.5s forwards;
+    opacity: 1;
+  }
+  @keyframes fade-hint { to { opacity: 0; } }
+
+  /* SHUFFLE BTN */
+  #shuffleBtn {
+    position: fixed; top: 12px; right: 1.25rem; z-index: 20;
+    background: none; border: none; cursor: pointer;
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: rgba(255,255,255,0.4); padding: 4px 0;
+    transition: color 0.2s;
+  }
+  #shuffleBtn:hover { color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/gallery">← Gallery</a>
+  <span class="counter" id="counter"></span>
+</div>
+
+<button id="shuffleBtn" title="Shuffle">⇄ Shuffle</button>
+
+<div id="viewer"></div>
+
+<div id="hint">swipe →</div>
+
+<script>
+const WORKS = [
+  // COLLAGES — KYDZ
+  { title: 'OUTSIDERZ', series: 'KYDZ · Collage', img: '/files_collages/kydz_outsiderz.jpg', available: false },
+  { title: 'TRUE LIES', series: 'KYDZ · Collage', img: '/files_collages/kydz_truelies.jpg', available: true },
+  { title: 'UNDERGROUNDERZ', series: 'KYDZ · Collage', img: '/files_collages/kydz_undergrounderz.jpg', available: true },
+  { title: 'K', series: 'KYDZ · Collage', img: '/files_collages/kydz_k.jpg', available: true },
+  { title: 'FROM EARTH', series: 'KYDZ · Collage', img: '/files_collages/kydz_fromearth.jpg', available: true },
+  { title: 'LOST IN PARADIZ', series: 'KYDZ · Collage', img: '/files_collages/kydz_lostinparadiz.jpg', available: true },
+  { title: 'PLAYGIRLZ', series: 'KYDZ · Collage', img: '/files_collages/kydz_playgirlz.jpg', available: true },
+  { title: 'CASH MONEY', series: 'KYDZ · Collage', img: '/files_collages/kydz_cashmoney.jpg', available: true },
+  { title: 'Z', series: 'KYDZ · Collage', img: '/files_collages/kydz_z.jpg', available: true },
+  // PAINTINGS — ATRACCIÓN
+  { title: 'Full Moon', series: 'Atracción · Painting', img: '/files_peintures/atr_01.png', available: true },
+  { title: 'Graffiti Extract', series: 'Atracción · Painting', img: '/files_peintures/atr_02.png', available: false },
+  { title: 'Tender Chaos', series: 'Atracción · Painting', img: '/files_peintures/atr_03.png', available: true },
+  { title: 'Matière Noire', series: 'Atracción · Painting', img: '/files_peintures/atr_04.jpg', available: true },
+  // PHOTOGRAPHY — ¿A DÓNDE VAS?
+  { title: '¿A Dónde Vas? #01', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_01.jpg', available: false },
+  { title: '¿A Dónde Vas? #02', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_02.jpg', available: false },
+  { title: '¿A Dónde Vas? #03', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_03.jpg', available: true },
+  { title: '¿A Dónde Vas? #04', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_04.jpg', available: true },
+  { title: '¿A Dónde Vas? #05', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_05.jpg', available: true },
+  { title: '¿A Dónde Vas? #06', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_06.jpg', available: true },
+  { title: '¿A Dónde Vas? #07', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_07.jpg', available: true },
+  { title: '¿A Dónde Vas? #09', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_09.jpg', available: true },
+  { title: '¿A Dónde Vas? #10', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_10.jpg', available: true },
+  { title: '¿A Dónde Vas? #11', series: '¿A Dónde Vas? · Photography', img: '/files_photos/adv/adv_11.jpg', available: true },
+  // PHOTOGRAPHY — PERSONAL DIARIES
+  { title: 'Personal Diaries #01', series: 'Personal Diaries · Photography', img: '/files_photos/pd/pd_01.jpg', available: false },
+  { title: 'Personal Diaries #02', series: 'Personal Diaries · Photography', img: '/files_photos/pd/pd_02.jpg', available: true },
+  { title: 'Personal Diaries #03', series: 'Personal Diaries · Photography', img: '/files_photos/pd/pd_03.jpg', available: true },
+  { title: 'Personal Diaries #04', series: 'Personal Diaries · Photography', img: '/files_photos/pd/pd_04.jpg', available: true },
+  { title: 'Personal Diaries #05', series: 'Personal Diaries · Photography', img: '/files_photos/pd/pd_05.jpg', available: false },
+  // PHOTOGRAPHY — CONCRETE FLOWERS
+  { title: 'Concrete Flowers #01', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_01.jpg', available: true },
+  { title: 'Concrete Flowers #02', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_02.jpg', available: true },
+  { title: 'Concrete Flowers #03', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_03.jpg', available: true },
+  { title: 'Concrete Flowers #04', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_04.jpg', available: true },
+  { title: 'Concrete Flowers #05', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_05.jpg', available: true },
+  { title: 'Concrete Flowers #06', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_06.jpg', available: true },
+  { title: 'Concrete Flowers #07', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_07.jpg', available: true },
+  { title: 'Concrete Flowers #08', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_08.jpg', available: true },
+  { title: 'Concrete Flowers #09', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_09.jpg', available: true },
+  { title: 'Concrete Flowers #12', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_12.jpg', available: true },
+  { title: 'Concrete Flowers #13', series: 'Concrete Flowers · Photography', img: '/files_photos/flowers/cf_13.jpg', available: false },
+];
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+let deck = shuffle([...WORKS]);
+let idx = 0;
+const viewer = document.getElementById('viewer');
+const counter = document.getElementById('counter');
+
+function updateCounter() {
+  counter.textContent = (idx + 1) + ' / ' + deck.length;
+}
+
+function buildCard(work, offset) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.transform = `translateX(${offset * 100}%)`;
+
+  const imgWrap = document.createElement('div');
+  imgWrap.className = 'card-img';
+  const img = document.createElement('img');
+  img.src = work.img;
+  img.alt = work.title;
+  img.loading = 'lazy';
+  imgWrap.appendChild(img);
+
+  const info = document.createElement('div');
+  info.className = 'card-info';
+
+  const text = document.createElement('div');
+  text.className = 'card-text';
+  text.innerHTML = `<div class="card-title">${work.title}</div><div class="card-series">${work.series}</div>` +
+    (!work.available ? `<div class="sold-badge">Sold</div>` : '');
+
+  info.appendChild(text);
+
+  if (work.available) {
+    const btn = document.createElement('a');
+    btn.className = 'inquire-btn';
+    btn.href = `mailto:theoavif@gmail.com?subject=Enquiry — ${work.title}`;
+    btn.textContent = 'Inquire';
+    info.appendChild(btn);
+  }
+
+  card.appendChild(imgWrap);
+  card.appendChild(info);
+  return card;
+}
+
+// Render current + neighbours
+let cards = [];
+function renderDeck() {
+  viewer.innerHTML = '';
+  cards = [];
+  for (let i = -1; i <= 1; i++) {
+    const wi = (idx + i + deck.length) % deck.length;
+    const card = buildCard(deck[wi], i);
+    viewer.appendChild(card);
+    cards.push(card);
+  }
+  updateCounter();
+}
+
+renderDeck();
+
+// SWIPE
+let startX = 0, startY = 0, currentX = 0, dragging = false, axis = null;
+const THRESHOLD = 60;
+
+function getCenter() { return cards[1]; }
+
+function onStart(x, y) {
+  startX = x; startY = y; currentX = 0; dragging = true; axis = null;
+  getCenter().classList.remove('animating');
+}
+
+function onMove(x, y) {
+  if (!dragging) return;
+  const dx = x - startX, dy = y - startY;
+  if (!axis) {
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  }
+  if (axis !== 'x') return;
+  currentX = dx;
+  cards.forEach((c, i) => {
+    const base = (i - 1) * 100;
+    c.style.transform = `translateX(calc(${base}% + ${currentX}px))`;
+  });
+}
+
+function onEnd() {
+  if (!dragging) return;
+  dragging = false;
+  if (axis !== 'x') return;
+
+  const go = Math.abs(currentX) > THRESHOLD;
+  const dir = currentX < 0 ? 1 : -1;
+
+  if (go) {
+    const target = currentX < 0 ? 100 : -100;
+    cards.forEach((c, i) => {
+      c.classList.add('animating');
+      const base = (i - 1) * 100;
+      c.style.transform = `translateX(calc(${base + target}%))`;
+    });
+    setTimeout(() => {
+      idx = (idx + (currentX < 0 ? 1 : -1) + deck.length) % deck.length;
+      if (idx === 0 && currentX < 0) deck = shuffle([...WORKS]);
+      renderDeck();
+    }, 350);
+  } else {
+    cards.forEach((c, i) => {
+      c.classList.add('animating');
+      c.style.transform = `translateX(${(i - 1) * 100}%)`;
+    });
+  }
+}
+
+// Touch
+viewer.addEventListener('touchstart', e => onStart(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+viewer.addEventListener('touchmove', e => onMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+viewer.addEventListener('touchend', onEnd);
+
+// Mouse
+viewer.addEventListener('mousedown', e => { onStart(e.clientX, e.clientY); });
+window.addEventListener('mousemove', e => { onMove(e.clientX, e.clientY); });
+window.addEventListener('mouseup', onEnd);
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') { idx = (idx + 1) % deck.length; renderDeck(); }
+  if (e.key === 'ArrowLeft')  { idx = (idx - 1 + deck.length) % deck.length; renderDeck(); }
+});
+
+// Shuffle btn
+document.getElementById('shuffleBtn').addEventListener('click', () => {
+  deck = shuffle([...WORKS]);
+  idx = 0;
+  renderDeck();
+});
+</script>
+</body>
+</html>
